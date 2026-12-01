@@ -5,7 +5,7 @@ import {
 } from "@openai/agents";
 
 import { pitchDeckAgent } from "@/lib/agents/pitch-deck-agent";
-import { PitchDeckSchema, type PitchDeck } from "@/lib/schemas/pitch-deck";
+import { PitchDeckSchema, type PitchDeck, type Slide } from "@/lib/schemas/pitch-deck";
 
 /**
  * A friendly error when a guardrail blocks generation.
@@ -47,6 +47,32 @@ function parseAgentOutput(rawOutput: unknown): PitchDeck {
   return PitchDeckSchema.parse(rawOutput);
 }
 
+/** Matches slide titles like "Thank You", "Thanks!", "Thank you & Q&A". */
+const THANK_YOU_TITLE = /^\s*thank(s| you)\b/i;
+
+/** The closing slide every deck ends with. */
+function createThankYouSlide(deckTitle: string): Slide {
+  return {
+    title: "Thank You",
+    content: [
+      "• Thank you for your time and consideration",
+      `• ${deckTitle} — let's build this together`,
+      "• Questions? We'd love to hear from you",
+    ].join("\n"),
+    imagePrompt:
+      "A warm, professional closing scene: a team celebrating success in a bright modern office, clean minimal style, no text",
+  };
+}
+
+/**
+ * Make sure the deck always ends with exactly one Thank You slide.
+ * Drops any thank-you slide the agent wrote itself, then appends ours last.
+ */
+function withThankYouSlide(deck: PitchDeck): PitchDeck {
+  const slides = deck.slides.filter((slide) => !THANK_YOU_TITLE.test(slide.title));
+  return { ...deck, slides: [...slides, createThankYouSlide(deck.deckTitle)] };
+}
+
 /**
  * Generate a pitch deck from a project idea.
  *
@@ -54,6 +80,7 @@ function parseAgentOutput(rawOutput: unknown): PitchDeck {
  *   1. Input guardrail  → rejects ideas that are too short
  *   2. Agent            → writes slide JSON matching PitchDeckSchema
  *   3. Output guardrail → quality-checks the generated deck
+ *   4. A closing "Thank You" slide is always added at the end
  *
  * @param idea - The user's startup / project description
  * @returns A validated pitch deck with title + slides
@@ -67,7 +94,10 @@ export async function generatePitchDeck(idea: string): Promise<PitchDeck> {
     const agentResult = await run(pitchDeckAgent, trimmedIdea);
 
     // Step 2: validate the JSON shape with Zod
-    return parseAgentOutput(agentResult.finalOutput);
+    const deck = parseAgentOutput(agentResult.finalOutput);
+
+    // Step 3: always close with a Thank You slide
+    return withThankYouSlide(deck);
   } catch (error) {
     // Guardrail blocked us — throw a readable error
     if (isGuardrailError(error)) {

@@ -4,12 +4,18 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { DeckStatus } from "@/lib/generated/prisma/client";
 import { inngest } from "@/lib/inngest/client";
+import { getProjectIdeaProblem } from "@/lib/validation/project-idea";
 
 const createDeckSchema = z.object({
   idea: z
     .string()
     .trim()
-    .min(20, "Project idea must be at least 20 characters."),
+    .superRefine((idea, ctx) => {
+      const problem = getProjectIdeaProblem(idea);
+      if (problem) {
+        ctx.addIssue({ code: "custom", message: problem });
+      }
+    }),
 });
 
 /** List all decks, newest first. */
