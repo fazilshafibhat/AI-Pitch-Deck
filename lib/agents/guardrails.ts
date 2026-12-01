@@ -1,6 +1,8 @@
 import { Agent, run, type InputGuardrail, type OutputGuardrail } from "@openai/agents";
 import { z } from "zod";
 
+import { getProjectIdeaProblem } from "@/lib/validation/project-idea";
+
 // ---------------------------------------------------------------------------
 // INPUT GUARDRAIL — runs BEFORE the agent, blocks bad user input early
 // ---------------------------------------------------------------------------
@@ -13,21 +15,59 @@ function getInputText(input: string | unknown[]): string {
   return JSON.stringify(input);
 }
 
+/** What the idea-checker agent returns (structured output). */
+const IdeaCheckSchema = z.object({
+  isValid: z.boolean(),
+  reason: z.string().optional(),
+});
+
+/** A small helper agent that decides whether the input is a real project idea. */
+const ideaCheckerAgent = new Agent({
+  name: "ProjectIdeaChecker",
+  model: "gpt-4.1-mini",
+  instructions: `You decide whether a user's text is a real startup or project idea that a pitch deck could be written about.
+
+Return isValid: false if ANY of these are true:
+- Gibberish, keyboard mashing, or random letters (e.g. "asdf qwer zxcv", "uuuuuu")
+- Repeated words or filler with no meaning
+- Not describing a product, business, or project at all (e.g. a greeting, a question, a random sentence)
+
+Return isValid: true for any understandable idea, even a short, vague, or unusual one.
+If invalid, give a short, friendly reason addressed to the user.`,
+  outputType: IdeaCheckSchema as any,
+});
+
 /**
- * Rejects ideas that are too short to generate a meaningful pitch deck.
- * This is a simple rule-based guardrail — no extra AI call needed.
+ * Rejects ideas that are not real project ideas, in two layers:
+ *   1. Rule-based check (instant, free) — too short, too few words, repeated characters
+ *   2. AI check — catches gibberish that looks like words
+ *
+ * runInParallel: false → the main agent only starts once the idea passes,
+ * so junk input never costs a full deck generation.
  */
 export const validProjectIdeaGuardrail: InputGuardrail = {
   name: "valid_project_idea",
+  runInParallel: false,
   execute: async ({ input }) => {
     const text = getInputText(input).trim();
-    const tooShort = text.length < 20;
+
+    const ruleProblem = getProjectIdeaProblem(text);
+    if (ruleProblem) {
+      return { tripwireTriggered: true, outputInfo: { reason: ruleProblem } };
+    }
+
+    const checkResult = await run(ideaCheckerAgent, text);
+    const check = IdeaCheckSchema.parse(checkResult.finalOutput as unknown);
 
     return {
-      tripwireTriggered: tooShort,
-      outputInfo: tooShort
-        ? { reason: "Project idea must be at least 20 characters." }
-        : undefined,
+      tripwireTriggered: !check.isValid,
+      outputInfo: check.isValid
+        ? undefined
+        : {
+            reason:
+              check.reason ??
+              "That doesn't look like a real project idea. Describe what you want to build.",
+          },
     };
   },
 };

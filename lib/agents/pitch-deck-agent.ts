@@ -22,7 +22,8 @@ Field rules:
 - content: 2–4 bullet points as plain text, each starting with "• "
 - imagePrompt: a short description for a professional slide illustration (no text in the image, clean and modern style)
 - Keep language clear, confident, and investor-friendly
-- Do not use placeholder filler like "TBD" or "lorem ipsum"`;
+- Do not use placeholder filler like "TBD" or "lorem ipsum"
+- Do not add a "Thank You" or closing slide — the app adds one automatically`;
 
 /**
  * Main agent that turns a project idea into a typed pitch deck.
