@@ -128,3 +128,25 @@
     @apply font-sans;
   }
 }
+/* PDF export (/decks/[id]/print): one 16:9 slide per page, colours kept */
+@media print {
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+
+  .print-deck,
+  .print-deck * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-slide {
+    width: 13.333in;
+    break-inside: avoid;
+  }
+
+  .print-slide:not(:last-child) {
+    break-after: page;
+  }
+}

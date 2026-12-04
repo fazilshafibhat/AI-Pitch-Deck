@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { DeckStatusBadge } from "@/components/deck-status-badge";
+import { RegenerateSlideDialog } from "@/components/slides/regenerate-slide-dialog";
+import { SlideEditorDialog } from "@/components/slides/slide-editor-dialog";
+import { SlideRenderer } from "@/components/slides/slide-renderer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Carousel,
   CarouselContent,
@@ -12,9 +16,17 @@ import {
   CarouselPrevious,
   type CarouselApi,
 } from "@/components/ui/carousel";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
+import { layoutUsesImage } from "@/lib/schemas/slide-layouts";
 import type { DeckDetail } from "@/lib/types/deck";
+import { cn } from "@/lib/utils";
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -22,14 +34,22 @@ function isGenerating(status: DeckDetail["status"]) {
   return status === "PENDING" || status === "GENERATING";
 }
 
+/** Keep polling while the deck is being built or any slide is being regenerated. */
+function needsPolling(deck: DeckDetail) {
+  return isGenerating(deck.status) || deck.slides.some((slide) => slide.isRegenerating);
+}
+
 export function DeckViewer({ deckId }: { deckId: string }) {
   const [deck, setDeck] = useState<DeckDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [carouselApi, setCarouselApi] = useState<CarouselApi>();
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const fetchDeck = useCallback(async () => {
-    const response = await fetch(`/api/decks/${deckId}`);
+    const response = await fetch(`/api/decks/${deckId}`, { cache: "no-store" });
 
     if (!response.ok) {
       throw new Error("Deck not found");
@@ -38,6 +58,12 @@ export function DeckViewer({ deckId }: { deckId: string }) {
     return response.json() as Promise<DeckDetail>;
   }, [deckId]);
 
+  const refresh = useCallback(() => {
+    fetchDeck()
+      .then(setDeck)
+      .catch(() => setLoadError("Could not refresh the deck."));
+  }, [fetchDeck]);
+
   // Initial load
   useEffect(() => {
     fetchDeck()
@@ -45,20 +71,16 @@ export function DeckViewer({ deckId }: { deckId: string }) {
       .catch(() => setLoadError("Could not load this deck."));
   }, [fetchDeck]);
 
-  // Poll while generating
+  // Poll while generating / regenerating
+  const shouldPoll = deck ? needsPolling(deck) : false;
   useEffect(() => {
-    if (!deck || !isGenerating(deck.status)) {
+    if (!shouldPoll) {
       return;
     }
 
-    const interval = setInterval(() => {
-      fetchDeck()
-        .then(setDeck)
-        .catch(() => setLoadError("Could not refresh deck status."));
-    }, POLL_INTERVAL_MS);
-
+    const interval = setInterval(refresh, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [deck, fetchDeck]);
+  }, [shouldPoll, refresh]);
 
   // Track carousel slide number
   useEffect(() => {
@@ -68,6 +90,7 @@ export function DeckViewer({ deckId }: { deckId: string }) {
 
     const onSelect = () => {
       setCurrentSlide(carouselApi.selectedScrollSnap());
+      setActionError(null);
     };
 
     onSelect();
@@ -77,6 +100,30 @@ export function DeckViewer({ deckId }: { deckId: string }) {
       carouselApi.off("select", onSelect);
     };
   }, [carouselApi]);
+
+  /** Start a regenerate job. Returns an error message, or null when it started. */
+  const startRegenerate = useCallback(
+    async (slideId: string, mode: "content" | "image", instruction?: string) => {
+      try {
+        const response = await fetch(`/api/slides/${slideId}/regenerate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode, instruction }),
+        });
+
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          return (result.error as string | undefined) ?? "Could not start regeneration.";
+        }
+
+        refresh();
+        return null;
+      } catch {
+        return "Could not reach the server.";
+      }
+    },
+    [refresh],
+  );
 
   if (loadError) {
     return (
@@ -97,6 +144,8 @@ export function DeckViewer({ deckId }: { deckId: string }) {
   }
 
   const displayTitle = deck.title ?? "Untitled Pitch Deck";
+  const isComplete = deck.status === "COMPLETE" && deck.slides.length > 0;
+  const slide = isComplete ? deck.slides[Math.min(currentSlide, deck.slides.length - 1)] : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,7 +156,26 @@ export function DeckViewer({ deckId }: { deckId: string }) {
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">{deck.idea}</p>
         </div>
-        <DeckStatusBadge status={deck.status} />
+        <div className="flex items-center gap-2">
+          <DeckStatusBadge status={deck.status} />
+          {isComplete ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+                Export
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem render={<a href={`/api/decks/${deck.id}/export`} download />}>
+                  PowerPoint (.pptx)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  render={<a href={`/decks/${deck.id}/print`} target="_blank" rel="noopener" />}
+                >
+                  PDF (print / save as PDF)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
       </div>
 
       {isGenerating(deck.status) ? (
@@ -142,38 +210,112 @@ export function DeckViewer({ deckId }: { deckId: string }) {
         </Alert>
       ) : null}
 
-      {deck.status === "COMPLETE" && deck.slides.length > 0 ? (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Slide {currentSlide + 1} of {deck.slides.length}
-          </p>
+      {isComplete && slide ? (
+        <div className="space-y-4">
           <Carousel setApi={setCarouselApi} className="mx-auto w-full max-w-3xl px-12">
             <CarouselContent>
-              {deck.slides.map((slide) => (
-                <CarouselItem key={slide.id}>
-                  <article className="overflow-hidden rounded-2xl border bg-card ring-1 ring-foreground/10">
-                    {slide.imageUrl ? (
-                      <img
-                        src={slide.imageUrl}
-                        alt={slide.title}
-                        className="aspect-video w-full object-cover"
-                      />
+              {deck.slides.map((item, index) => (
+                <CarouselItem key={item.id}>
+                  <div className="relative overflow-hidden rounded-2xl ring-1 ring-foreground/10">
+                    <SlideRenderer slide={item} number={index + 1} total={deck.slides.length} />
+                    {item.isRegenerating ? (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/70 backdrop-blur-sm">
+                        <Spinner className="size-6" />
+                        <p className="text-sm font-medium">Regenerating…</p>
+                      </div>
                     ) : null}
-                    <div className="space-y-3 p-6">
-                      <h2 className="font-heading text-xl font-semibold">
-                        {slide.title}
-                      </h2>
-                      <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
-                        {slide.content}
-                      </p>
-                    </div>
-                  </article>
+                  </div>
                 </CarouselItem>
               ))}
             </CarouselContent>
             <CarouselPrevious />
             <CarouselNext />
           </Carousel>
+
+          {/* Actions for the slide on screen */}
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-12">
+            <p className="text-sm text-muted-foreground tabular-nums">
+              Slide {currentSlide + 1} of {deck.slides.length}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={slide.isRegenerating}
+                onClick={() => setEditorOpen(true)}
+              >
+                Edit
+              </Button>
+              {slide.layout !== "closing" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={slide.isRegenerating}
+                  onClick={() => setRegenerateOpen(true)}
+                >
+                  Regenerate slide
+                </Button>
+              ) : null}
+              {layoutUsesImage(slide.layout) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={slide.isRegenerating}
+                  onClick={async () => {
+                    setActionError(await startRegenerate(slide.id, "image"));
+                  }}
+                >
+                  New image
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {actionError || slide.regenerateError ? (
+            <Alert variant="destructive" className="mx-auto max-w-3xl">
+              <AlertTitle>Couldn&apos;t regenerate this slide</AlertTitle>
+              <AlertDescription>{actionError ?? slide.regenerateError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {/* Thumbnails — click to jump */}
+          <div className="mx-auto grid w-full max-w-3xl grid-cols-4 gap-3 px-12 sm:grid-cols-5">
+            {deck.slides.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => carouselApi?.scrollTo(index)}
+                aria-label={`Go to slide ${index + 1}: ${item.title}`}
+                aria-current={index === currentSlide}
+                className={cn(
+                  "overflow-hidden rounded-lg ring-1 ring-foreground/10 transition-opacity hover:opacity-100",
+                  index === currentSlide ? "opacity-100 ring-2 ring-primary" : "opacity-60",
+                )}
+              >
+                <SlideRenderer slide={item} interactive={false} className="pointer-events-none" />
+              </button>
+            ))}
+          </div>
+
+          {editorOpen ? (
+            <SlideEditorDialog
+              key={slide.id}
+              slide={slide}
+              open={editorOpen}
+              onOpenChange={setEditorOpen}
+              onSaved={refresh}
+            />
+          ) : null}
+
+          <RegenerateSlideDialog
+            key={`regen-${slide.id}`}
+            slideOrder={currentSlide + 1}
+            open={regenerateOpen}
+            onOpenChange={setRegenerateOpen}
+            onRegenerate={(instruction) =>
+              startRegenerate(slide.id, "content", instruction || undefined)
+            }
+          />
         </div>
       ) : null}
     </div>

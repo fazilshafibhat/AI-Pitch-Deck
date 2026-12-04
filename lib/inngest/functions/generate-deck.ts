@@ -9,6 +9,7 @@ import { DeckStatus } from "@/lib/generated/prisma/client";
 import { uploadSlideImage } from "@/lib/imagekit";
 import { inngest } from "@/lib/inngest/client";
 import { generateSlideImage } from "@/lib/openai";
+import { layoutUsesImage } from "@/lib/schemas/slide-layouts";
 
 /**
  * Background job: turn a project idea into a full pitch deck with images.
@@ -57,22 +58,27 @@ export const generateDeck = inngest.createFunction(
         });
       });
 
-      // Step 5 — for each slide: generate image → upload to ImageKit → save to DB
+      // Step 5 — for each slide: generate image (if its layout shows one) → upload → save to DB
       for (let index = 0; index < pitchDeck.slides.length; index++) {
         const slide = pitchDeck.slides[index];
         const order = index + 1;
 
-        const imageUrl = await step.run(`image-${order}`, async () => {
-          const imageBuffer = await generateSlideImage(slide.imagePrompt);
-          const fileName = `deck-${deckId}-slide-${order}.png`;
-          return uploadSlideImage(imageBuffer, fileName);
-        });
+        // Chart / stats / comparison / timeline slides don't show a picture — skip the image cost
+        const imageUrl = layoutUsesImage(slide.layout)
+          ? await step.run(`image-${order}`, async () => {
+              const imageBuffer = await generateSlideImage(slide.imagePrompt);
+              const fileName = `deck-${deckId}-slide-${order}.png`;
+              return uploadSlideImage(imageBuffer, fileName);
+            })
+          : null;
 
         await step.run(`save-slide-${order}`, async () => {
           await prisma.slide.create({
             data: {
               deckId,
               order,
+              layout: slide.layout,
+              data: slide.data,
               title: slide.title,
               content: slide.content,
               imagePrompt: slide.imagePrompt,
