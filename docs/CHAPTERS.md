@@ -281,7 +281,7 @@ Already installed in Chapter 1:
 | Path                                                        | Purpose                                             |
 | ----------------------------------------------------------- | --------------------------------------------------- |
 | `[lib/schemas/pitch-deck.ts](../lib/schemas/pitch-deck.ts)` | Zod schema — enforces slide JSON shape              |
-| `[lib/openai.ts](../lib/openai.ts)`                         | `generateSlideImage(prompt)` via `gpt-image-1-mini` |
+| `[lib/openai.ts](../lib/openai.ts)`                         | `generateSlideImage(prompt)` via `gpt-image-2.6-flare` |
 | `[lib/imagekit.ts](../lib/imagekit.ts)`                     | `uploadSlideImage(buffer, fileName)`                |
 | `[lib/inngest/client.ts](../lib/inngest/client.ts)`         | Inngest client + `deck/generate` event type         |
 
@@ -442,7 +442,7 @@ Already installed in Chapter 3:
 
 ```
 slide.imagePrompt
-  → generateSlideImage()     # OpenAI gpt-image-1-mini
+  → generateSlideImage()     # OpenAI gpt-image-2.6-flare
   → uploadSlideImage()       # ImageKit /pitch-decks folder
   → save imageUrl in Slide table
 ```

@@ -39,7 +39,7 @@ It is a full-stack TypeScript app built with Next.js. It uses the OpenAI Agents 
 **Data and AI:**
 - **PostgreSQL** (e.g. Neon): decks and slides
 - **OpenAI Agents SDK**: the deck writer, single-slide writer, idea checker and quality checker agents (`gpt-4.1-mini`), using guardrails and structured output
-- **OpenAI Images**: `gpt-image-1-mini` for slide illustrations
+- **OpenAI Images**: `gpt-image-2.6-flare` at `low` quality for slide illustrations (configurable)
 - **ImageKit**: image storage and CDN, including on-the-fly cropping for export
 - **Inngest**: background jobs with steps, retries, concurrency limits and failure handlers
 - **PptxGenJS**: PowerPoint generation
@@ -236,6 +236,8 @@ Open [http://localhost:3000](http://localhost:3000), describe an idea and click 
 | `INNGEST_DEV` | dev only | `1` to use the local Inngest dev server |
 | `INNGEST_EVENT_KEY` / `INNGEST_SIGNING_KEY` | production | Connect to Inngest Cloud |
 | `USE_PLACEHOLDER_IMAGES` | no | `true` to use free stock photos instead of the paid image API |
+| `OPENAI_IMAGE_MODEL` | no | Image model (default `gpt-image-2.6-flare`) |
+| `OPENAI_IMAGE_QUALITY` | no | `low` (default), `medium` or `high` |
 
 ---
 
@@ -254,7 +256,7 @@ Open [http://localhost:3000](http://localhost:3000), describe an idea and click 
 - **Reliable background work:** Inngest jobs split into retryable steps, guardrail failures marked non-retryable, per-slide concurrency limits, and failure handlers that always clear the "regenerating" state.
 - **One renderer everywhere:** slides are sized in container-query units, so the same component draws the viewer, the thumbnails and the PDF pages.
 - **Exports that stay editable:** PowerPoint files use native charts and text boxes rather than screenshots, with images cropped by the CDN to fit each slide.
-- **Cost-aware:** images only for layouts that show them, a placeholder-image mode for development, and `gpt-4.1-mini` / `gpt-image-1-mini` by default.
+- **Cost-aware:** images only for layouts that show them, a placeholder-image mode for development, and `gpt-4.1-mini` / `gpt-image-2.6-flare` (low quality) by default.
 
 ---
 

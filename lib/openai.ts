@@ -1,9 +1,13 @@
 import OpenAI from "openai";
 
 // OpenAI's built-in image models (same API key as the Agent SDK).
-// gpt-image-1-mini = cheaper, good for learning
-// gpt-image-1.5   = higher quality, costs more
-const IMAGE_MODEL = "gpt-image-1-mini";
+// gpt-image-2.6-flare    = fastest; same price per token as sunburst
+// gpt-image-2.6-sunburst = more detail, slower
+// (the old gpt-image-1 models are retired). Override with OPENAI_IMAGE_MODEL / OPENAI_IMAGE_QUALITY
+// so a future model change needs no code change.
+const IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare";
+// "low" is the cheapest and fastest — plenty for slide illustrations
+const IMAGE_QUALITY = (process.env.OPENAI_IMAGE_QUALITY || "low") as "low" | "medium" | "high";
 const IMAGE_SIZE = "1024x1024";
 
 // One shared client for the whole app — we create it once and reuse it.
@@ -54,6 +58,7 @@ async function createImageWithOpenAI(prompt: string): Promise<Buffer> {
     prompt,
     n: 1,
     size: IMAGE_SIZE,
+    quality: IMAGE_QUALITY,
   });
 
   const base64Image = response.data?.[0]?.b64_json;
