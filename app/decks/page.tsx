@@ -18,6 +18,10 @@ import {
 } from "@/components/ui/empty";
 import { prisma } from "@/lib/db";
 
+// Reads the database on every request — without this, `next build` prerenders the
+// list once and production would never show new decks.
+export const dynamic = "force-dynamic";
+
 export default async function DecksPage() {
   const decks = await prisma.deck.findMany({
     orderBy: { createdAt: "desc" },
