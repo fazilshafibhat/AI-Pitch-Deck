@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // PptxGenJS (PPTX export) uses Node-only modules — load it at runtime instead of bundling it
+  serverExternalPackages: ["pptxgenjs"],
 };
 
 export default nextConfig;

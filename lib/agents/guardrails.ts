@@ -102,22 +102,36 @@ If invalid, explain why in the reason field.`,
   outputType: QualityCheckSchema as any,
 });
 
+/** Run the checker agent on some generated JSON and turn its verdict into a guardrail result. */
+async function checkQuality(json: string, failureReason: string) {
+  const checkResult = await run(qualityCheckerAgent, json);
+  const check = QualityCheckSchema.parse(checkResult.finalOutput as unknown);
+
+  return {
+    tripwireTriggered: !check.isValid,
+    outputInfo: check.isValid ? undefined : { reason: check.reason ?? failureReason },
+  };
+}
+
 /**
  * Sends the generated deck to the checker agent before we save it.
  * If quality fails, the whole run is blocked.
  */
 export const pitchDeckQualityGuardrail: OutputGuardrail = {
   name: "pitch_deck_quality",
-  execute: async ({ agentOutput }) => {
-    const deckJson = JSON.stringify(agentOutput, null, 2);
-    const checkResult = await run(qualityCheckerAgent, deckJson);
-    const check = QualityCheckSchema.parse(checkResult.finalOutput as unknown);
+  execute: async ({ agentOutput }) =>
+    checkQuality(JSON.stringify(agentOutput, null, 2), "Deck failed quality checks."),
+};
 
-    const isValid = check.isValid;
-
-    return {
-      tripwireTriggered: !isValid,
-      outputInfo: isValid ? undefined : { reason: check.reason ?? "Deck failed quality checks." },
-    };
-  },
+/**
+ * Same check for a single regenerated slide. The note tells the checker that
+ * one slide on its own is expected, so it doesn't flag "not a full deck".
+ */
+export const slideQualityGuardrail: OutputGuardrail = {
+  name: "slide_quality",
+  execute: async ({ agentOutput }) =>
+    checkQuality(
+      `This is ONE slide from a larger pitch deck (a single slide on its own is expected):\n${JSON.stringify(agentOutput, null, 2)}`,
+      "The regenerated slide failed quality checks.",
+    ),
 };

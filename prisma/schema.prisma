@@ -39,7 +39,15 @@ model Slide {
   content     String   @db.Text
   imagePrompt String   @db.Text
   imageUrl    String?
+  /// Visual layout: title | bullets | stats | chart | comparison | timeline | closing
+  layout      String   @default("bullets")
+  /// Layout-specific fields (bullets, stats, chart points, …) — see lib/schemas/slide-layouts.ts
+  data        Json?
+  /// True while a "slide/regenerate" job is rewriting this slide or its image
+  isRegenerating  Boolean @default(false)
+  regenerateError String?
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   @@index([deckId])
 }

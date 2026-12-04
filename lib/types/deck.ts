@@ -7,6 +7,11 @@ export type Slide = {
   content: string;
   imagePrompt: string;
   imageUrl: string | null;
+  /** See lib/schemas/slide-layouts.ts — render with resolveSlide() */
+  layout: string;
+  data: unknown;
+  isRegenerating: boolean;
+  regenerateError: string | null;
 };
 
 export type DeckDetail = {
